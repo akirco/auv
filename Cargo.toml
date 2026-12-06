@@ -1,0 +1,75 @@
+# 依赖方向（单向，禁止反向）：
+#   auv-fltk (crates/fltk)  -> auv-core (crates/auv-core) -> auv-ytdlp (crates/ytdlp)
+#   auv-capi   (crates/auv-capi)   -> auv-core
+#   auv-uniffi (crates/auv-uniffi) -> auv-capi -> auv-core
+# 窗口前端与嵌入层共享同一个核心。`-d` daemon 是纯协调进程（不解码、不出音频、
+# 不建窗口），真正的播放由它拉起的 `--as-player` 播放引擎子进程（仍是同一个
+# auv 二进制、同一条 auv-core 链）完成，两者只经 Unix socket 传命令与状态；
+# 因此 auv-fltk 不再依赖 auv-capi。反向依赖（core / capi / uniffi 依赖 fltk）
+# 仍然禁止。
+# auv-capi 提供稳定 C ABI；auv-uniffi 只是在同一 Engine 上叠一层 UniFFI facade，
+# 两条绑定路径并存，谁都不改 auv-core。
+# fltk / gl / libloading 只允许出现在 auv-fltk；auv-core 与两个宿主层都不依赖
+# GUI、窗口系统或 GL 上下文。视频帧以 CPU 平面交付，由宿主自行上传纹理。
+# 目前只有 OpenGL 渲染实现；Vulkan 尚未实现，不要为此预埋抽象。
+
+[workspace]
+resolver = "3"
+members = [
+  "crates/auv-capi",
+  "crates/auv-core",
+  "crates/auv-uniffi",
+  "crates/fltk",
+  "crates/ytdlp",
+]
+default-members = ["crates/fltk"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "MIT"
+
+[workspace.dependencies]
+anyhow = { version = "1.0.105", default-features = false, features = ["std"] }
+auv-capi = { path = "crates/auv-capi", default-features = false }
+auv-core = { path = "crates/auv-core", default-features = false }
+auv-ytdlp = { path = "crates/ytdlp", default-features = false }
+clap = { version = "4.6.10", default-features = false, features = ["std", "help", "usage", "error-context", "derive"] }
+cpal = { version = "0.18.2", default-features = false }
+criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
+encoding_rs = { version = "0.8.44", default-features = false, features = ["alloc"] }
+env_logger = { version = "0.11.12", default-features = false, features = ["humantime"] }
+ffmpeg-next = { version = "9.1.0", default-features = false, features = ["filter", "format", "software-resampling", "software-scaling"] }
+fltk = { version = "1.5.24", default-features = false, features = ["enable-glwindow", "use-wayland"] }
+gl = { version = "0.14.0", default-features = false }
+libloading = { version = "0.9.1", default-features = false }
+log = { version = "0.4.35", default-features = false, features = ["std"] }
+png = { version = "0.18.1", default-features = false }
+ringbuf = { version = "0.6.0", default-features = false, features = ["std"] }
+serde = { version = "1.0.229", default-features = false, features = ["derive", "std"] }
+serde_json = { version = "1.0.154", default-features = false, features = ["std"] }
+thiserror = { version = "2.0.21", default-features = false }
+uniffi = { version = "0.33.0", default-features = false }
+
+[workspace.lints.clippy]
+assigning_clones = "deny"
+clone_on_copy = "deny"
+needless_borrow = "deny"
+redundant_clone = "deny"
+mod_module_files = "deny"
+
+[workspace.lints.rust]
+unreachable_pub = "deny"
+unsafe_op_in_unsafe_fn = "warn"
+unused_crate_dependencies = "deny"
+
+[profile.dev]
+opt-level = 1
+debug = "line-tables-only"
+
+[profile.release]
+opt-level = 3
+strip = true
+lto = true
+codegen-units = 1

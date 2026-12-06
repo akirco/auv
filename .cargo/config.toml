@@ -1,0 +1,6 @@
+[build]
+rustflags = ["-C", "target-cpu=native"]
+
+[rust-analyzer]
+cargo.features = []
+cargo.allFeatures = false

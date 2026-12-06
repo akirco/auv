@@ -1,0 +1,32 @@
+[package]
+name = "auv-fltk"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "AUV 的 FLTK/OpenGL 前端（可执行文件 auv）"
+
+[[bin]]
+name = "auv"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = { workspace = true }
+auv-core = { workspace = true }
+clap = { workspace = true }
+cpal = { workspace = true }
+encoding_rs = { workspace = true }
+ffmpeg-next = { workspace = true }
+fltk = { workspace = true }
+gl = { workspace = true }
+libloading = { workspace = true }
+log = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[features]
+default = ["pipewire"]
+pipewire = ["auv-core/pipewire"]
+
+[lints]
+workspace = true

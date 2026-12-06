@@ -1,0 +1,126 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install cargo-deny
+        run: cargo install cargo-deny --version 0.20.2 --locked
+
+      - name: Dependency audit
+        run: cargo deny check --hide-inclusion-graph
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config cmake clang libclang-dev \
+            libavcodec-dev libavformat-dev libavutil-dev \
+            libswscale-dev libswresample-dev libavfilter-dev \
+            libasound2-dev libpipewire-0.3-dev \
+            libwayland-dev wayland-protocols libxkbcommon-dev \
+            libx11-dev libxft-dev libxinerama-dev libxcursor-dev \
+            libxrandr-dev libxi-dev \
+            libgl1-mesa-dev libglu1-mesa-dev libegl1-mesa-dev \
+            libcairo2-dev libpango1.0-dev libdbus-1-dev
+
+      # workspace 设置了 default-members，不带 --workspace / --all 只会检查 FLTK 前端
+      - name: Format
+        run: cargo fmt --all --check
+
+      # 每个依赖默认 default-features = false，feature 组合必须逐一验证：
+      # 关掉 pipewire 后 cpal 走 ALSA 后端，全开时各依赖的 feature 边也要能编译
+      - name: Clippy (default features)
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Clippy (no default features)
+        run: cargo clippy --workspace --all-targets --no-default-features -- -D warnings
+
+      - name: Clippy (all features)
+        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+
+      - name: Test
+        run: cargo test --workspace --all-targets
+
+      - name: Test (all features)
+        run: cargo test --workspace --all-targets --all-features
+
+      # 依赖方向门禁：核心与嵌入层不得反向依赖 GUI / GL / Vulkan 实现
+      - name: Dependency direction
+        run: |
+          for crate in auv-core auv-capi auv-uniffi; do
+            tree=$(cargo tree -p "$crate" --edges normal --offline)
+            if echo "$tree" | grep -Eiq '(fltk|libloading|vulkan|winit| gl v)'; then
+              echo "::error::$crate must not depend on GUI/GL/Vulkan crates"
+              echo "$tree"
+              exit 1
+            fi
+          done
+          echo "=== reverse deps of auv-core (must be frontend/hosts only) ==="
+          cargo tree -i auv-core --workspace --edges normal --offline
+
+      # cdylib 是给 Electron 的交付物，导出符号缺失等于 ABI 破坏
+      - name: C ABI surface
+        run: |
+          cargo build -p auv-capi --offline
+          for sym in auv_create auv_destroy auv_command auv_get_property \
+                     auv_wait_event auv_get_frame auv_release_frame \
+                     auv_error_string auv_version \
+                     auv_enable_dmabuf auv_disable_dmabuf auv_dmabuf_enabled \
+                     auv_get_dmabuf_frame auv_release_dmabuf_frame; do
+            nm -D --defined-only target/debug/libauv_capi.so | grep -q " T $sym" || {
+              echo "::error::missing exported symbol $sym"
+              exit 1
+            }
+          done
+
+      # UniFFI 绑定是 Kotlin / Swift / Python 宿主的交付物；cdylib 元数据损坏
+      # 或导出符号缺失会让绑定生成失败或运行时找不到构造函数
+      - name: UniFFI bindings surface
+        run: |
+          cargo build -p auv-uniffi --offline
+          for lang in python kotlin swift; do
+            out="/tmp/auv-bindings-${lang}"
+            rm -rf "$out"
+            cargo run -q -p auv-uniffi --features cli --bin uniffi-bindgen --offline -- generate \
+              target/debug/libauv_uniffi.so \
+              --language "$lang" --out-dir "$out" --no-format
+            find "$out" -type f | grep -q . || {
+              echo "::error::no ${lang} bindings generated"
+              exit 1
+            }
+            # 已提交的绑定必须与当前 cdylib 元数据一致，否则宿主拿到的是旧接口
+            diff -r "crates/auv-uniffi/bindings/${lang}" "$out" || {
+              echo "::error::${lang} bindings are stale; regenerate and commit them"
+              exit 1
+            }
+          done
+          nm -D --defined-only target/debug/libauv_uniffi.so \
+            | grep -q ' T uniffi_auv_uniffi_fn_constructor_auvplayer_new' || {
+            echo "::error::AuvPlayer constructor symbol missing"
+            exit 1
+          }
+
+      # 重复版本与异常 feature 边只做非阻断观察，不因上游依赖树卡住 PR
+      - name: Dependency feature edges (non-blocking)
+        continue-on-error: true
+        run: |
+          cargo tree --workspace -e features > feature-tree.txt
+          cargo tree --workspace --duplicates
+
+      # `rust-version` 已在 workspace 声明为 1.88（代码也用到 1.88 的 if-let 链），
+      # 用同一版本复查一遍，避免依赖升级悄悄抬高 MSRV 而没人发现。
+      - name: Check on MSRV (1.88)
+        run: |
+          rustup toolchain install 1.88 --profile minimal
+          cargo +1.88 check --workspace --all-targets

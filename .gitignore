@@ -1,0 +1,6 @@
+/target
+*.mp4
+auv_*.png
+crates/auv-capi
+crates/auv-uniffi
+examples

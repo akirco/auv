@@ -1,0 +1,13 @@
+[package]
+name = "auv-ytdlp"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "yt-dlp 子进程桥接：网页链接解析成 stdout 媒体管道，不含 FFmpeg 与 GUI 依赖"
+
+[dependencies]
+anyhow = { workspace = true }
+
+[lints]
+workspace = true

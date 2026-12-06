@@ -1,0 +1,24 @@
+[package]
+name = "auv-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "AUV 播放器核心：媒体打开、demux/解码、音频、时钟同步、seek/pause、看门狗与帧事件"
+
+[dependencies]
+anyhow = { workspace = true }
+auv-ytdlp = { workspace = true }
+cpal = { workspace = true }
+env_logger = { workspace = true }
+ffmpeg-next = { workspace = true }
+log = { workspace = true }
+png = { workspace = true }
+ringbuf = { workspace = true }
+
+[features]
+default = ["pipewire"]
+pipewire = ["cpal/pipewire"]
+
+[lints]
+workspace = true
