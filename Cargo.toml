@@ -33,12 +33,12 @@ auv-core = { path = "crates/auv-core", default-features = false }
 auv-ytdlp = { path = "crates/ytdlp", default-features = false }
 clap = { version = "4.6.10", default-features = false, features = ["std", "help", "usage", "error-context", "derive"] }
 cpal = { version = "0.18.2", default-features = false }
-encoding_rs = { version = "0.8.44", default-features = false, features = ["alloc"] }
+encoding_rs = { version = "0.8.44", default-features = false, features = ["alloc", "std"] }
 env_logger = { version = "0.11.12", default-features = false, features = ["humantime"] }
 ffmpeg-next = { version = "9.1.0", default-features = false, features = ["filter", "format", "software-resampling", "software-scaling"] }
 fltk = { version = "1.5.24", default-features = false, features = ["enable-glwindow", "use-wayland"] }
 gl = { version = "0.14.0", default-features = false }
-libloading = { version = "0.9.1", default-features = false }
+libloading = { version = "0.8.9", default-features = false }
 log = { version = "0.4.35", default-features = false, features = ["std"] }
 png = { version = "0.18.1", default-features = false }
 ringbuf = { version = "0.6.0", default-features = false, features = ["std"] }
