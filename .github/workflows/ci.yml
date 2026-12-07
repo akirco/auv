@@ -59,6 +59,8 @@ jobs:
       - name: Dependency direction
         run: |
           for crate in auv-core auv-capi auv-uniffi; do
+            # auv-capi / auv-uniffi 不进仓库时（私有本地 crate）跳过
+            [ -d "crates/$crate" ] || { echo "skip $crate (not present in repo)"; continue; }
             tree=$(cargo tree -p "$crate" --edges normal --offline)
             if echo "$tree" | grep -Eiq '(fltk|libloading|vulkan|winit| gl v)'; then
               echo "::error::$crate must not depend on GUI/GL/Vulkan crates"
@@ -72,6 +74,10 @@ jobs:
       # cdylib 是给 Electron 的交付物，导出符号缺失等于 ABI 破坏
       - name: C ABI surface
         run: |
+          if [ ! -d crates/auv-capi ]; then
+            echo "::notice::crates/auv-capi not present in repo; skipping C ABI check"
+            exit 0
+          fi
           cargo build -p auv-capi --offline
           for sym in auv_create auv_destroy auv_command auv_get_property \
                      auv_wait_event auv_get_frame auv_release_frame \
@@ -88,6 +94,10 @@ jobs:
       # 或导出符号缺失会让绑定生成失败或运行时找不到构造函数
       - name: UniFFI bindings surface
         run: |
+          if [ ! -d crates/auv-uniffi ]; then
+            echo "::notice::crates/auv-uniffi not present in repo; skipping UniFFI check"
+            exit 0
+          fi
           cargo build -p auv-uniffi --offline
           for lang in python kotlin swift; do
             out="/tmp/auv-bindings-${lang}"

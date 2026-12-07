@@ -49,11 +49,24 @@ jobs:
             libcairo2-dev libpango1.0-dev libdbus-1-dev \
             patchelf file
 
-      - name: Build release binary, C ABI library and UniFFI library
+      - name: Detect embed crates
+        id: embed
+        run: |
+          if [ -d crates/auv-capi ] && [ -d crates/auv-uniffi ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::crates/auv-capi or crates/auv-uniffi not in repo; embed bundle will be skipped"
+          fi
+
+      - name: Build release binary
         # 覆盖 .cargo/config.toml 里的 target-cpu=native，产物才能在其它 CPU 上运行
-        # 默认成员是 FLTK 播放器；两个 cdylib 需要显式 -p 才会被构建
         run: |
           cargo build --release --locked --config 'build.rustflags=["-C","target-cpu=x86-64"]'
+
+      - name: Build embed libraries
+        if: steps.embed.outputs.present == 'true'
+        run: |
           cargo build --release --locked -p auv-capi --config 'build.rustflags=["-C","target-cpu=x86-64"]'
           cargo build --release --locked -p auv-uniffi --config 'build.rustflags=["-C","target-cpu=x86-64"]'
 
@@ -66,9 +79,8 @@ jobs:
           version="${TAG#v}"
           lean="auv-${version}-linux-x86_64"
           bundle="${lean}-bundle"
-          embed="auv-${version}-embed-linux-x86_64"
           rm -rf dist
-          mkdir -p "dist/${lean}" "dist/${bundle}/lib" "dist/${embed}"
+          mkdir -p "dist/${lean}" "dist/${bundle}/lib"
 
           # 精简包：只含二进制，依赖由系统提供
           cp target/release/auv "dist/${lean}/auv"
@@ -95,17 +107,26 @@ jobs:
           done
           patchelf --set-rpath '$ORIGIN/lib' "dist/${bundle}/auv"
 
+          tar -czf "dist/${lean}.tar.gz" -C dist "${lean}"
+          tar -czf "dist/${bundle}.tar.gz" -C dist "${bundle}"
+          (cd dist && sha256sum "${lean}.tar.gz" "${bundle}.tar.gz" > SHA256SUMS)
+          ls -lh dist
+
+      - name: Package embed bundle
+        if: steps.embed.outputs.present == 'true'
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          embed="auv-${version}-embed-linux-x86_64"
+          mkdir -p "dist/${embed}"
           # 嵌入式交付物：C ABI（Electron / Tauri）与 UniFFI（Kotlin / Swift / Python）并存
           cp target/release/libauv_capi.so "dist/${embed}/libauv_capi.so"
           cp crates/auv-capi/include/auv.h "dist/${embed}/auv.h"
           cp target/release/libauv_uniffi.so "dist/${embed}/libauv_uniffi.so"
           cp -r crates/auv-uniffi/bindings "dist/${embed}/bindings"
           cp README.md "dist/${embed}/README.md"
-
-          tar -czf "dist/${lean}.tar.gz" -C dist "${lean}"
-          tar -czf "dist/${bundle}.tar.gz" -C dist "${bundle}"
           tar -czf "dist/${embed}.tar.gz" -C dist "${embed}"
-          (cd dist && sha256sum "${lean}.tar.gz" "${bundle}.tar.gz" "${embed}.tar.gz" > SHA256SUMS)
+          (cd dist && sha256sum "${embed}.tar.gz" >> SHA256SUMS)
           ls -lh dist
 
       - name: Verify bundles
@@ -114,7 +135,6 @@ jobs:
           version="${TAG#v}"
           lean="auv-${version}-linux-x86_64"
           bundle="${lean}-bundle"
-          embed="auv-${version}-embed-linux-x86_64"
           rm -rf /tmp/auv-verify
           mkdir -p /tmp/auv-verify
           # 自包含包依靠 RPATH 找到随包动态库，不依赖系统库路径
@@ -122,6 +142,13 @@ jobs:
           "/tmp/auv-verify/${bundle}/auv" --version
           tar -xzf "dist/${lean}.tar.gz" -C /tmp/auv-verify
           "/tmp/auv-verify/${lean}/auv" --version
+
+      - name: Verify embed bundle
+        if: steps.embed.outputs.present == 'true'
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          embed="auv-${version}-embed-linux-x86_64"
           tar -xzf "dist/${embed}.tar.gz" -C /tmp/auv-verify
           nm -D --defined-only "/tmp/auv-verify/${embed}/libauv_capi.so" | grep -q ' T auv_create'
           nm -D --defined-only "/tmp/auv-verify/${embed}/libauv_uniffi.so" \
@@ -138,10 +165,12 @@ jobs:
           lean="auv-${version}-linux-x86_64"
           bundle="${lean}-bundle"
           embed="auv-${version}-embed-linux-x86_64"
+          files=("dist/${lean}.tar.gz" "dist/${bundle}.tar.gz" dist/SHA256SUMS)
+          if [ -f "dist/${embed}.tar.gz" ]; then
+            files+=("dist/${embed}.tar.gz")
+          fi
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "dist/${lean}.tar.gz" "dist/${bundle}.tar.gz" "dist/${embed}.tar.gz" dist/SHA256SUMS --clobber
+            gh release upload "$TAG" "${files[@]}" --clobber
           else
-            gh release create "$TAG" \
-              "dist/${lean}.tar.gz" "dist/${bundle}.tar.gz" "dist/${embed}.tar.gz" dist/SHA256SUMS \
-              --title "auv ${TAG}" --generate-notes
+            gh release create "$TAG" "${files[@]}" --title "auv ${TAG}" --generate-notes
           fi
