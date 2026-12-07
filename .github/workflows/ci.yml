@@ -55,71 +55,17 @@ jobs:
       - name: Test (all features)
         run: cargo test --workspace --all-targets --all-features
 
-      # 依赖方向门禁：核心与嵌入层不得反向依赖 GUI / GL / Vulkan 实现
+      # 依赖方向门禁：核心不得反向依赖 GUI / GL / Vulkan 实现
       - name: Dependency direction
         run: |
-          for crate in auv-core auv-capi auv-uniffi; do
-            # auv-capi / auv-uniffi 不进仓库时（私有本地 crate）跳过
-            [ -d "crates/$crate" ] || { echo "skip $crate (not present in repo)"; continue; }
-            tree=$(cargo tree -p "$crate" --edges normal --offline)
-            if echo "$tree" | grep -Eiq '(fltk|libloading|vulkan|winit| gl v)'; then
-              echo "::error::$crate must not depend on GUI/GL/Vulkan crates"
-              echo "$tree"
-              exit 1
-            fi
-          done
-          echo "=== reverse deps of auv-core (must be frontend/hosts only) ==="
-          cargo tree -i auv-core --workspace --edges normal --offline
-
-      # cdylib 是给 Electron 的交付物，导出符号缺失等于 ABI 破坏
-      - name: C ABI surface
-        run: |
-          if [ ! -d crates/auv-capi ]; then
-            echo "::notice::crates/auv-capi not present in repo; skipping C ABI check"
-            exit 0
-          fi
-          cargo build -p auv-capi --offline
-          for sym in auv_create auv_destroy auv_command auv_get_property \
-                     auv_wait_event auv_get_frame auv_release_frame \
-                     auv_error_string auv_version \
-                     auv_enable_dmabuf auv_disable_dmabuf auv_dmabuf_enabled \
-                     auv_get_dmabuf_frame auv_release_dmabuf_frame; do
-            nm -D --defined-only target/debug/libauv_capi.so | grep -q " T $sym" || {
-              echo "::error::missing exported symbol $sym"
-              exit 1
-            }
-          done
-
-      # UniFFI 绑定是 Kotlin / Swift / Python 宿主的交付物；cdylib 元数据损坏
-      # 或导出符号缺失会让绑定生成失败或运行时找不到构造函数
-      - name: UniFFI bindings surface
-        run: |
-          if [ ! -d crates/auv-uniffi ]; then
-            echo "::notice::crates/auv-uniffi not present in repo; skipping UniFFI check"
-            exit 0
-          fi
-          cargo build -p auv-uniffi --offline
-          for lang in python kotlin swift; do
-            out="/tmp/auv-bindings-${lang}"
-            rm -rf "$out"
-            cargo run -q -p auv-uniffi --features cli --bin uniffi-bindgen --offline -- generate \
-              target/debug/libauv_uniffi.so \
-              --language "$lang" --out-dir "$out" --no-format
-            find "$out" -type f | grep -q . || {
-              echo "::error::no ${lang} bindings generated"
-              exit 1
-            }
-            # 已提交的绑定必须与当前 cdylib 元数据一致，否则宿主拿到的是旧接口
-            diff -r "crates/auv-uniffi/bindings/${lang}" "$out" || {
-              echo "::error::${lang} bindings are stale; regenerate and commit them"
-              exit 1
-            }
-          done
-          nm -D --defined-only target/debug/libauv_uniffi.so \
-            | grep -q ' T uniffi_auv_uniffi_fn_constructor_auvplayer_new' || {
-            echo "::error::AuvPlayer constructor symbol missing"
+          tree=$(cargo tree -p auv-core --edges normal --offline)
+          if echo "$tree" | grep -Eiq '(fltk|libloading|vulkan|winit| gl v)'; then
+            echo "::error::auv-core must not depend on GUI/GL/Vulkan crates"
+            echo "$tree"
             exit 1
-          }
+          fi
+          echo "=== reverse deps of auv-core (must be frontend only) ==="
+          cargo tree -i auv-core --workspace --edges normal --offline
 
       # 重复版本与异常 feature 边只做非阻断观察，不因上游依赖树卡住 PR
       - name: Dependency feature edges (non-blocking)

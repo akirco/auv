@@ -29,12 +29,10 @@ license = "MIT"
 
 [workspace.dependencies]
 anyhow = { version = "1.0.105", default-features = false, features = ["std"] }
-auv-capi = { path = "crates/auv-capi", default-features = false }
 auv-core = { path = "crates/auv-core", default-features = false }
 auv-ytdlp = { path = "crates/ytdlp", default-features = false }
 clap = { version = "4.6.10", default-features = false, features = ["std", "help", "usage", "error-context", "derive"] }
 cpal = { version = "0.18.2", default-features = false }
-criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
 encoding_rs = { version = "0.8.44", default-features = false, features = ["alloc"] }
 env_logger = { version = "0.11.12", default-features = false, features = ["humantime"] }
 ffmpeg-next = { version = "9.1.0", default-features = false, features = ["filter", "format", "software-resampling", "software-scaling"] }
@@ -46,8 +44,6 @@ png = { version = "0.18.1", default-features = false }
 ringbuf = { version = "0.6.0", default-features = false, features = ["std"] }
 serde = { version = "1.0.229", default-features = false, features = ["derive", "std"] }
 serde_json = { version = "1.0.154", default-features = false, features = ["std"] }
-thiserror = { version = "2.0.21", default-features = false }
-uniffi = { version = "0.33.0", default-features = false }
 
 [workspace.lints.clippy]
 assigning_clones = "deny"
