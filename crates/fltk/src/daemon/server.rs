@@ -6,7 +6,6 @@
 
 use std::{
     io::{BufRead, BufReader, Write},
-    os::unix::net::UnixListener,
     sync::{Arc, mpsc},
     thread,
     time::Duration,
@@ -17,10 +16,11 @@ use log::{info, warn};
 
 use super::{
     DaemonOptions,
-    ipc::{Hub, bind},
+    ipc::Hub,
     playlist::Transition,
     state::{Shared, lock},
 };
+use crate::ipc::transport::{Listener, SocketGuard, Stream, bind};
 use crate::{
     command::{IpcRequest, PlayerCommand},
     ipc::{
@@ -37,7 +37,7 @@ const REPORT_TIMEOUT: Duration = Duration::from_millis(3000);
 
 pub(crate) fn run(req: DaemonOptions) -> Result<()> {
     let path = req.socket.unwrap_or_else(default_socket_path);
-    let (listener, guard) =
+    let (listener, guard): (Listener, SocketGuard) =
         bind(&path).with_context(|| format!("cannot listen on {}", path.display()))?;
     // stdout 只输出 socket 路径，方便脚本取用
     println!("{}", path.display());
@@ -69,10 +69,10 @@ pub(crate) fn run(req: DaemonOptions) -> Result<()> {
 }
 
 /// socket 线程：accept 客户端，直到 `quit` 或引擎退出。
-fn serve(listener: UnixListener, shared: Arc<Shared>) {
+fn serve(listener: Listener, shared: Arc<Shared>) {
     while !shared.stop_requested() {
         match listener.accept() {
-            Ok((stream, _)) => {
+            Ok(stream) => {
                 if let Err(e) = spawn_client(stream, Arc::clone(&shared)) {
                     warn!("cannot serve IPC client: {e}");
                 }
@@ -94,10 +94,7 @@ fn serve(listener: UnixListener, shared: Arc<Shared>) {
 }
 
 /// 处理新连接：每个客户端一个读线程 + 一个写线程。
-fn spawn_client(
-    stream: std::os::unix::net::UnixStream,
-    shared: Arc<Shared>,
-) -> std::io::Result<()> {
+fn spawn_client(stream: Stream, shared: Arc<Shared>) -> std::io::Result<()> {
     let mut writer = stream.try_clone()?;
     let (id, tx, rx) = shared.hub.subscribe();
     thread::Builder::new()

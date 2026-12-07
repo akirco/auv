@@ -22,6 +22,8 @@ AUV（A/V Sync Engine）是一个使用 Rust 编写的轻量桌面媒体播放�
 
 建议使用 Linux、Rust stable 和支持 OpenGL 3 的图形环境。
 
+目前只在 Linux 上验证过。daemon（`-d` / `status` / `msg`）在 Unix（Linux/macOS）上用 Unix domain socket，在 Windows 上用命名管道（默认 `\\.\pipe\auv`，`--socket` 分别接受 socket 路径或管道名）。平台相关代码集中在 `#[cfg(unix)]` / `#[cfg(windows)]`；硬件解码按平台筛选（Linux：VAAPI / CUDA，Windows：CUDA，其它平台回退软件解码）。
+
 构建前需要安装以下系统依赖：
 
 - Rust toolchain（`rust` 包含 `cargo`，需要 1.88 或更新）

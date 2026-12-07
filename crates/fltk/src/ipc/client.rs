@@ -5,16 +5,24 @@
 
 use std::{
     io::{BufRead, BufReader, Write},
-    os::unix::net::UnixStream,
     path::{Path, PathBuf},
     time::Duration,
 };
 
 use anyhow::{Context, Result, bail};
 
+use super::transport;
+
 const IO_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// 默认 socket 路径；daemon 启动时也会把最终路径打印到 stdout。
+/// 默认端点；daemon 启动时也会把最终路径打印到 stdout。
+#[cfg(windows)]
+pub(crate) fn default_socket_path() -> PathBuf {
+    PathBuf::from(r"\\.\pipe\auv")
+}
+
+/// 默认 socket 路径。
+#[cfg(unix)]
 pub(crate) fn default_socket_path() -> PathBuf {
     if let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR") {
         let dir = PathBuf::from(dir);
@@ -45,7 +53,7 @@ pub(crate) fn resolve(explicit: Option<&Path>) -> PathBuf {
 /// 发送一行请求，返回 daemon 的第一条非事件回复。
 pub(crate) fn round_trip(explicit: Option<&Path>, request: &str) -> Result<String> {
     let path = resolve(explicit);
-    let stream = UnixStream::connect(&path).with_context(|| {
+    let stream = transport::connect(&path).with_context(|| {
         format!(
             "cannot connect to {} (is the daemon running? start it with `auv -d`, or pass --socket)",
             path.display()

@@ -25,7 +25,8 @@ pub(crate) struct Cli {
     #[arg(long, short = 'd', visible_alias = "idle")]
     pub daemon: bool,
 
-    /// IPC socket path (default: $XDG_RUNTIME_DIR/auv.sock).
+    /// IPC endpoint: socket path on Unix (default $XDG_RUNTIME_DIR/auv.sock),
+    /// named pipe on Windows (default \\.\pipe\auv).
     // global：让 --socket 在动作前后都能写，不必记参数位置
     #[arg(
         long = "socket",

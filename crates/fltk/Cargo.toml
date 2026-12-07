@@ -24,6 +24,18 @@ log = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 
+# Windows daemon 用命名管道，需要 Win32 的管道/安全/文件 IO API。
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", default-features = false, features = [
+  "Win32_Foundation",
+  "Win32_Security",
+  "Win32_Security_Authorization",
+  "Win32_Storage_FileSystem",
+  "Win32_System_IO",
+  "Win32_System_Pipes",
+  "Win32_System_Threading",
+] }
+
 [features]
 default = ["pipewire"]
 pipewire = ["auv-core/pipewire"]

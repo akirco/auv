@@ -216,30 +216,35 @@ fn save_cache(fingerprint: &str, fallback: &[&str]) {
     }
 }
 
-/// 能成功创建的硬件设备类型（VAAPI / CUDA）。
+/// 能成功创建的硬件设备类型。按平台筛选：Linux 用 VAAPI / CUDA，Windows 用
+/// CUDA，其它平台暂不启用硬件路径（返回值可能为空，调用方按纯软件路径处理）。
 fn available_device_types() -> Vec<ffi::AVHWDeviceType> {
-    [
+    let candidates: &[ffi::AVHWDeviceType] = &[
+        #[cfg(target_os = "linux")]
         ffi::AVHWDeviceType::AV_HWDEVICE_TYPE_VAAPI,
+        #[cfg(any(target_os = "linux", windows))]
         ffi::AVHWDeviceType::AV_HWDEVICE_TYPE_CUDA,
-    ]
-    .into_iter()
-    .filter(|kind| {
-        let mut device: *mut ffi::AVBufferRef = std::ptr::null_mut();
-        let ret = unsafe {
-            ffi::av_hwdevice_ctx_create(
-                &mut device,
-                *kind,
-                std::ptr::null(),
-                std::ptr::null_mut(),
-                0,
-            )
-        };
-        if !device.is_null() {
-            unsafe { ffi::av_buffer_unref(&mut device) };
-        }
-        ret >= 0
-    })
-    .collect()
+    ];
+    candidates
+        .iter()
+        .copied()
+        .filter(|kind| {
+            let mut device: *mut ffi::AVBufferRef = std::ptr::null_mut();
+            let ret = unsafe {
+                ffi::av_hwdevice_ctx_create(
+                    &mut device,
+                    *kind,
+                    std::ptr::null(),
+                    std::ptr::null_mut(),
+                    0,
+                )
+            };
+            if !device.is_null() {
+                unsafe { ffi::av_buffer_unref(&mut device) };
+            }
+            ret >= 0
+        })
+        .collect()
 }
 
 /// 该编码是否有**任一**解码器为 `types` 中的设备注册了硬件像素格式。

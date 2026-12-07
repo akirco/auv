@@ -1,6 +1,7 @@
 // 集成测试是独立 crate；package 的第三方依赖由库 crate 使用，
 // unused_crate_dependencies 是 crate 级 lint，无法收敛到更小作用域。
 #![allow(unused_crate_dependencies)]
+#![cfg(unix)]
 
 //! 真实进程冒烟测试：`auv -d` 起 daemon（无显示环境），再用 clap 子命令
 //! `auv status` / `auv msg <action>` 控制它。全程不需要显示服务器。

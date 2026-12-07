@@ -7,6 +7,7 @@
 
 mod client;
 mod protocol;
+pub(crate) mod transport;
 
 pub(crate) use client::{default_socket_path, round_trip};
 pub(crate) use protocol::{OK, PlaybackState, StatusSnapshot, error_line, event_line, status_line};

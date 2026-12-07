@@ -54,6 +54,14 @@ type FnCreateImageCore = unsafe extern "C" fn(
 type FnDestroyImage = unsafe extern "C" fn(EGLDisplay, EGLImage) -> EGLBoolean;
 type FnImageTargetTexture = unsafe extern "C" fn(u32, EGLImage);
 
+// libEGL 的文件名随平台不同；加载失败时 EglInterop 返回 None，渲染端回退 PBO。
+#[cfg(all(unix, not(target_os = "macos")))]
+const EGL_LIBRARY: &str = "libEGL.so.1";
+#[cfg(target_os = "macos")]
+const EGL_LIBRARY: &str = "libEGL.dylib";
+#[cfg(windows)]
+const EGL_LIBRARY: &str = "libEGL.dll";
+
 enum CreateImage {
     Khr(FnCreateImageKhr),
     // EGL 1.5 核心函数（参数是 intptr_t 而非 EGLint）
@@ -75,7 +83,7 @@ struct EglApi {
 impl EglApi {
     fn load() -> Option<Self> {
         unsafe {
-            let lib = Box::leak(Box::new(libloading::Library::new("libEGL.so.1").ok()?));
+            let lib = Box::leak(Box::new(libloading::Library::new(EGL_LIBRARY).ok()?));
             let get_current_display: FnGetCurrentDisplay =
                 load_sym(lib, b"eglGetCurrentDisplay\0")?;
             let get_current_context: FnGetCurrentContext =
