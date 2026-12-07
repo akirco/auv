@@ -42,6 +42,9 @@ pub(super) struct VideoEngine {
 impl VideoEngine {
     /// 构建窗口与 `Player`。调用方必须已确认有显示环境。
     pub(super) fn new(app: &fltk_app::App) -> Result<Self> {
+        // 上一次用户关窗会留下 FLTK 的退出标志；daemon 重建引擎时必须清掉，
+        // 否则新窗口一进入事件泵就会被当成"已经退出"。
+        fltk_app::program_should_quit(false);
         let screen = fltk_app::screen_size();
         let mut win = GlWindow::new(0, 0, 640, 480, "");
         win.set_mode(fltk::enums::Mode::Opengl3);

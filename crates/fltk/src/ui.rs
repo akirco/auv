@@ -251,7 +251,6 @@ pub(crate) fn register_window_callbacks(
         }
     });
 
-    let app_close = *app_handle;
     let paused_keys = state.paused.clone();
     let stream_handle_keys = state.stream_handle.clone();
     let frame_store_keys = state.frame_store.clone();
@@ -265,11 +264,19 @@ pub(crate) fn register_window_callbacks(
     // 双击的第一次 Press 不应在 Release 时触发暂停；用 suppress 标记吞掉
     let mut fullscreen = false;
     let mut click = ClickState::default();
+    // FLTK 1.4+ 在 Fl::handle_ 里把 FL_CLOSE 直接转成窗口回调
+    // （do_callback(FL_REASON_CLOSED)），不再经过 Widget::handle，
+    // 所以在 win.handle() 里永远收不到 Close。
+    //
+    // 另外 fltk-rs 的 App::quit() 只是把窗口 hide 掉，并不设置 FLTK 的
+    // 退出标志；播放循环检查的是 should_program_quit()，必须显式置位，
+    // 否则窗口没了、音频还在放、进程也不退出。
+    let app_close = *app_handle;
+    win.set_callback(move |_| {
+        fltk::app::program_should_quit(true);
+        app_close.quit();
+    });
     win.handle(move |w, ev| {
-        if ev == fltk::enums::Event::Close {
-            app_close.quit();
-            return true;
-        }
         // 鼠标活动：恢复光标并重新计时；不消费事件，交给 FLTK 默认处理
         if ev == fltk::enums::Event::Move
             || ev == fltk::enums::Event::Enter
