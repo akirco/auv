@@ -1,23 +1,7 @@
-# 依赖方向（单向，禁止反向）：
-#   auv-fltk (crates/fltk)  -> auv-core (crates/auv-core) -> auv-ytdlp (crates/ytdlp)
-#   auv-capi   (crates/auv-capi)   -> auv-core
-#   auv-uniffi (crates/auv-uniffi) -> auv-capi -> auv-core
-# 窗口前端与嵌入层共享同一个核心。`-d` daemon 是纯协调进程（不解码、不出音频、
-# 不建窗口），真正的播放由它拉起的 `--as-player` 播放引擎子进程（仍是同一个
-# auv 二进制、同一条 auv-core 链）完成，两者只经 Unix socket 传命令与状态；
-# 因此 auv-fltk 不再依赖 auv-capi。反向依赖（core / capi / uniffi 依赖 fltk）
-# 仍然禁止。
-# auv-capi 提供稳定 C ABI；auv-uniffi 只是在同一 Engine 上叠一层 UniFFI facade，
-# 两条绑定路径并存，谁都不改 auv-core。
-# fltk / gl / libloading 只允许出现在 auv-fltk；auv-core 与两个宿主层都不依赖
-# GUI、窗口系统或 GL 上下文。视频帧以 CPU 平面交付，由宿主自行上传纹理。
 # 目前只有 OpenGL 渲染实现；Vulkan 尚未实现，不要为此预埋抽象。
 
 [workspace]
 resolver = "3"
-# 用 glob 而非逐个列目录：auv-capi / auv-uniffi 目前只在本地存在、不进仓库
-# （见 .gitignore），glob 只展开实际存在的目录，所以全新 clone 上这两个成员
-# 自动缺席，本地则照常纳入 workspace 并继承 workspace.package / lints。
 members = ["crates/*"]
 default-members = ["crates/fltk"]
 
